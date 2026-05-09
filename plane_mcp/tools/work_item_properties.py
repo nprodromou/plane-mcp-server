@@ -17,6 +17,22 @@ from plane.models.work_item_property_configurations import (
 )
 
 from plane_mcp.client import get_plane_client_context
+from plane_mcp.utils import deserialize_list_param
+
+
+def _process_property_options(
+    options: list[dict] | str | None,
+) -> list[CreateWorkItemPropertyOption] | None:
+    """Deserialize a JSON-encoded options list (FastMCP quirk) and convert each
+    dict into a CreateWorkItemPropertyOption. Returns None for empty/None input.
+
+    Module-level so the deserialize-then-construct ordering is unit-testable
+    without standing up the MCP server.
+    """
+    options = deserialize_list_param(options)
+    if not options:
+        return None
+    return [CreateWorkItemPropertyOption(**opt) for opt in options]
 
 
 def register_work_item_property_tools(mcp: FastMCP) -> None:
@@ -110,10 +126,12 @@ def register_work_item_property_tools(mcp: FastMCP) -> None:
             elif property_type == "DATETIME":
                 processed_settings = DateAttributeSettings(**settings)
 
-        # Convert options dicts to CreateWorkItemPropertyOption objects
-        processed_options: list[CreateWorkItemPropertyOption] | None = None
-        if options:
-            processed_options = [CreateWorkItemPropertyOption(**opt) for opt in options]
+        # Deserialize list params that FastMCP may have JSON-encoded as strings.
+        # default_value is consumed directly below; options goes through
+        # _process_property_options which deserializes before constructing the
+        # option objects (the inverse order would iterate a JSON string).
+        default_value = deserialize_list_param(default_value)
+        processed_options = _process_property_options(options)
 
         data = CreateWorkItemProperty(
             display_name=display_name,
@@ -224,6 +242,9 @@ def register_work_item_property_tools(mcp: FastMCP) -> None:
                 processed_settings = TextAttributeSettings(**settings)
             elif property_type == "DATETIME":
                 processed_settings = DateAttributeSettings(**settings)
+
+        # Deserialize list params that FastMCP may have JSON-encoded as strings
+        default_value = deserialize_list_param(default_value)
 
         data = UpdateWorkItemProperty(
             display_name=display_name,
